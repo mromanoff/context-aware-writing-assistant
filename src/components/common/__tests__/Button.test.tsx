@@ -85,7 +85,7 @@ describe('Button', () => {
 
     it('does not call onClick when disabled', async () => {
       const handleClick = vi.fn()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ pointerEventsCheck: 0 })
 
       render(
         <Button disabled onClick={handleClick}>
@@ -101,7 +101,7 @@ describe('Button', () => {
 
     it('does not call onClick when loading', async () => {
       const handleClick = vi.fn()
-      const user = userEvent.setup()
+      const user = userEvent.setup({ pointerEventsCheck: 0 })
 
       render(
         <Button loading onClick={handleClick}>

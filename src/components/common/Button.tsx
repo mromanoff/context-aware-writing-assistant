@@ -33,11 +33,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       fullWidth = false,
       children,
       className = '',
+      onClick,
       ...props
     },
     ref
   ) => {
     const isDisabled = disabled || loading
+
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (isDisabled) {
+        event.preventDefault()
+        return
+      }
+      onClick?.(event)
+    }
 
     return (
       <button
@@ -46,6 +55,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={isDisabled}
         aria-busy={loading}
         aria-disabled={isDisabled}
+        onClick={handleClick}
         {...props}
       >
         {loading ? (

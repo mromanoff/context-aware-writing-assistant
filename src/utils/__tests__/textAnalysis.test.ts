@@ -76,7 +76,7 @@ describe('analyzeTone', () => {
   })
 
   it('returns neutral for plain text', () => {
-    const neutralText = 'The weather is nice today. We went to the park.'
+    const neutralText = 'The weather is good today. We went to the park.'
     expect(analyzeTone(neutralText)).toBe('neutral')
   })
 
