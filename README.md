@@ -2,9 +2,13 @@
 
 A modern, real-time writing assistant that provides AI-powered suggestions and metrics tailored to your writing mode. Built with React, TypeScript, and OpenAI.
 
+**Live demo:** [romanoff-writing-assistant.vercel.app](https://romanoff-writing-assistant.vercel.app)
+
 [![License](https://img.shields.io/badge/license-ISC-blue)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
 ![React](https://img.shields.io/badge/React-19.2-blue)
+
+![Writing assistant with live metrics](docs/screenshot.png)
 
 ## Features
 
