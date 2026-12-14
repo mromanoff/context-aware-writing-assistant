@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "noEmit": true
+  },
+  "include": [
+    "api",
+    "src/server",
+    "src/utils/prompts.ts",
+    "src/types"
+  ],
+  "exclude": [
+    "src/**/__tests__"
+  ]
+}

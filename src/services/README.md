@@ -1,14 +1,14 @@
 # OpenAI Service
 
-This service provides integration with OpenAI's GPT-4 API for text analysis and writing suggestions.
+This service is the browser-side client for text analysis and writing suggestions. It calls the server-side proxy at `/api/openai` (`src/server/openaiProxy.ts`), which holds the OpenAI API key and calls OpenAI.
 
 ## Setup
 
 1. Get an API key from [OpenAI Platform](https://platform.openai.com/api-keys)
 2. Copy `.env.example` to `.env`
-3. Add your API key to `.env`:
+3. Add your API key to `.env` (server-side only, no `VITE_` prefix):
    ```
-   VITE_OPENAI_API_KEY=your_actual_api_key_here
+   OPENAI_API_KEY=your_actual_api_key_here
    ```
 
 ## Features
@@ -65,7 +65,7 @@ const suggestions = await getSuggestions(text, 'creative')
 ## Configuration
 
 ### Model Settings
-- Model: `gpt-4-turbo-preview`
+- Model: `gpt-4o-mini` (configured in `src/server/openaiProxy.ts`)
 - Max Tokens: 2000
 - Temperature: 0.7
 
@@ -92,16 +92,15 @@ Errors are returned as `ApiError` objects with:
 ## Best Practices
 
 ### Security
-⚠️ **Important**: The current implementation uses the API key in the browser. For production:
-1. Move API calls to a backend server
-2. Implement proper authentication
-3. Rate limit requests per user
-4. Monitor API usage
+The API key stays on the server: the browser only talks to `/api/openai`, which validates the writing mode and caps text length before calling OpenAI. Before opening the app to the public, also consider:
+1. Authentication on the proxy endpoint
+2. Per-user or per-IP rate limiting
+3. Monitoring API usage and setting spend limits in the OpenAI dashboard
 
 ### Performance
 - Use the debounced hook for real-time analysis
 - Set appropriate `minTextLength` to avoid unnecessary calls
-- Cancel requests when component unmounts
+- Cancel requests when the component unmounts (the hook passes an `AbortSignal` through to `fetch`)
 - Consider caching results for identical inputs
 
 ### Cost Optimization

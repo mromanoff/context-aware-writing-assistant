@@ -142,7 +142,7 @@ export function useOpenAI(options: UseOpenAIOptions = {}): UseOpenAIReturn {
         })
       } catch (error) {
         // Don't set error if request was aborted
-        if (error instanceof Error && error.name === 'AbortError') {
+        if ((error as { name?: unknown } | null)?.name === 'AbortError') {
           return
         }
 
@@ -190,7 +190,7 @@ export function useOpenAI(options: UseOpenAIOptions = {}): UseOpenAIReturn {
         }))
       } catch (error) {
         // Don't set error if request was aborted
-        if (error instanceof Error && error.name === 'AbortError') {
+        if ((error as { name?: unknown } | null)?.name === 'AbortError') {
           return
         }
 

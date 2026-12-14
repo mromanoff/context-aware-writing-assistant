@@ -2,10 +2,9 @@
 
 A modern, real-time writing assistant that provides AI-powered suggestions and metrics tailored to your writing mode. Built with React, TypeScript, and OpenAI.
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)]()
-[![License](https://img.shields.io/badge/license-ISC-blue)]()
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)]()
-[![React](https://img.shields.io/badge/React-19.2-blue)]()
+[![License](https://img.shields.io/badge/license-ISC-blue)](LICENSE)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)
+![React](https://img.shields.io/badge/React-19.2-blue)
 
 ## Features
 
@@ -17,7 +16,8 @@ A modern, real-time writing assistant that provides AI-powered suggestions and m
 - **Responsive Design**: Fully responsive from mobile to desktop
 - **Toast Notifications**: Visual feedback for all user actions
 - **Smooth Animations**: Polished micro-interactions with respect for `prefers-reduced-motion`
-- **Comprehensive Testing**: 92% test coverage with Vitest and Testing Library
+- **Server-Side API Key**: OpenAI calls go through a serverless proxy, so the key never ships to the browser
+- **Comprehensive Testing**: 100+ tests with Vitest and Testing Library
 
 ## Tech Stack
 
@@ -28,7 +28,8 @@ A modern, real-time writing assistant that provides AI-powered suggestions and m
 - **CSS Custom Properties** - Themeable design system
 
 ### AI & Analysis
-- **OpenAI API** - GPT-powered suggestions and analysis
+- **OpenAI API** - GPT-powered suggestions and analysis, called from a server-side proxy
+- **Vercel Functions** - `/api/openai` serverless endpoint that holds the API key
 - **Custom Text Analysis** - Flesch Reading Ease, tone detection, complexity metrics
 
 ### Testing
@@ -39,6 +40,17 @@ A modern, real-time writing assistant that provides AI-powered suggestions and m
 ### Development
 - **ESLint** - Code linting
 - **TypeScript** - Static type checking
+
+## Architecture: keeping the API key private
+
+```
+Browser (React)  --POST /api/openai {kind, text, mode}-->  Server proxy  --->  OpenAI
+                 <------------- { content } -------------  (holds OPENAI_API_KEY)
+```
+
+- `src/server/openaiProxy.ts` validates the request (kind, writing mode, text length), builds the prompt and calls OpenAI.
+- In production it runs as a Vercel function (`api/openai.ts`); in development the same code is served by a small Vite middleware (`vite.config.ts`).
+- The client (`src/services/openai.service.ts`) only calls `/api/openai`, with retries, exponential backoff, timeouts and cancellation. The OpenAI SDK and key are not in the browser bundle.
 
 ## Prerequisites
 
@@ -67,8 +79,9 @@ A modern, real-time writing assistant that provides AI-powered suggestions and m
 
    Add your OpenAI API key:
    ```env
-   VITE_OPENAI_API_KEY=your_openai_api_key_here
+   OPENAI_API_KEY=your_openai_api_key_here
    ```
+   It is read only on the server, so it is **not** prefixed with `VITE_`.
 
 ## Running Locally
 
@@ -115,9 +128,9 @@ Create a `.env` file with the following variables:
 
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `VITE_OPENAI_API_KEY` | Your OpenAI API key | Yes |
+| `OPENAI_API_KEY` | Your OpenAI API key (server-side only) | Yes |
 
-**Note**: Variables must be prefixed with `VITE_` to be accessible in the Vite frontend.
+**Note**: Never prefix secrets with `VITE_`. Vite inlines `VITE_*` variables into the browser bundle, where anyone can read them.
 
 ## Project Structure
 
@@ -174,7 +187,7 @@ context-aware-writing-assistant/
 2. **Deploy via Vercel Dashboard**
    - Push code to GitHub
    - Import project in [vercel.com](https://vercel.com)
-   - Add `VITE_OPENAI_API_KEY` in Environment Variables
+   - Add `OPENAI_API_KEY` in Environment Variables
    - Deploy
 
 3. **Or deploy via CLI**
@@ -182,17 +195,7 @@ context-aware-writing-assistant/
    npm run deploy
    ```
 
-### Deploy to Netlify
-
-1. Build the project
-   ```bash
-   npm run build
-   ```
-
-2. Deploy `dist/` folder to Netlify
-   - Set build command: `npm run build`
-   - Set publish directory: `dist`
-   - Add environment variables in Netlify dashboard
+The `/api/openai` endpoint is a Vercel function, so other static hosts need an equivalent serverless function.
 
 ## Usage
 
@@ -220,10 +223,11 @@ Switch between different writing contexts:
 
 ## Troubleshooting
 
-### "API key is missing" error
-- Ensure `.env` file exists in root directory
-- Verify the variable name is `VITE_OPENAI_API_KEY`
+### "API key is not configured" error
+- Ensure a `.env` file exists in the root directory
+- Verify the variable name is `OPENAI_API_KEY` (no `VITE_` prefix)
 - Restart the dev server after adding the key
+- On Vercel, add the variable in the project settings and redeploy
 
 ### Tests failing
 - Run `npm install` to ensure all dependencies are installed
@@ -271,7 +275,7 @@ npm test
 
 ## License
 
-ISC © 2025 Context-Aware Writing Assistant
+[ISC](LICENSE) © 2025 Michael Romanoff
 
 ## Acknowledgments
 
@@ -288,4 +292,4 @@ For issues and questions:
 
 ---
 
-Made with ✍️ by the Context-Aware Writing Assistant team
+Built by [Michael Romanoff](https://github.com/mromanoff)

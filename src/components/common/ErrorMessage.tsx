@@ -79,7 +79,7 @@ export function ErrorMessage({
       {isAuthError(error) && (
         <div className="error-message-help">
           <p className="error-message-help-text">
-            Make sure your <code>VITE_OPENAI_API_KEY</code> is set in your <code>.env</code> file.
+            Make sure <code>OPENAI_API_KEY</code> is set on the server (in <code>.env</code> locally, or in your Vercel project settings).
           </p>
         </div>
       )}
