@@ -59,6 +59,7 @@ export function isAuthError(error: unknown): boolean {
     return (
       error.code === 'unauthorized' ||
       error.code === 'invalid_api_key' ||
+      error.code === 'missing_api_key' ||
       error.code === 'authentication_failed'
     )
   }

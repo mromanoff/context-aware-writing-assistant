@@ -1,4 +1,3 @@
-import OpenAI from 'openai'
 import type { WritingMode } from '../types'
 import type {
   AnalysisResult,
@@ -7,9 +6,6 @@ import type {
   WritingSuggestion,
 } from '../types/api'
 import {
-  SYSTEM_PROMPTS,
-  getAnalysisPrompt,
-  getSuggestionsPrompt,
   RATE_LIMIT_ERROR_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   API_ERROR_MESSAGE,
@@ -18,30 +14,74 @@ import {
 
 /**
  * OpenAI Service Configuration
+ *
+ * The browser never talks to OpenAI directly. Requests go to the server-side
+ * proxy at /api/openai (see src/server/openaiProxy.ts), which holds the key.
  */
 const CONFIG = {
-  model: 'gpt-4o-mini', // Updated to current model (was gpt-4-turbo-preview)
-  maxTokens: 2000,
-  temperature: 0.7,
+  endpoint: '/api/openai',
   maxRetries: 3,
   retryDelay: 1000, // Initial delay in ms
   timeout: 30000, // 30 seconds
 }
 
-/**
- * Get OpenAI client instance
- */
-function getOpenAIClient(): OpenAI {
-  const apiKey = import.meta.env.VITE_OPENAI_API_KEY
+type ProxyRequestKind = 'analysis' | 'suggestions'
 
-  if (!apiKey) {
-    throw new Error(MISSING_API_KEY_MESSAGE)
+/**
+ * Error returned by the /api/openai proxy
+ */
+class ProxyHttpError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ProxyHttpError'
+    this.status = status
+    this.code = code
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  // DOMException is not an Error subclass in every environment, so check the name
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: unknown }).name === 'AbortError'
+  )
+}
+
+/**
+ * Call the server-side proxy and return the model's raw response content
+ */
+async function callProxy(
+  kind: ProxyRequestKind,
+  text: string,
+  mode: WritingMode,
+  signal?: AbortSignal
+): Promise<string> {
+  const response = await fetch(CONFIG.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, text, mode }),
+    signal,
+  })
+
+  const payload = (await response.json().catch(() => ({}))) as {
+    content?: string
+    code?: string
+    message?: string
   }
 
-  return new OpenAI({
-    apiKey,
-    dangerouslyAllowBrowser: true, // For client-side usage (consider moving to backend)
-  })
+  if (!response.ok) {
+    throw new ProxyHttpError(
+      response.status,
+      payload.code ?? 'API_ERROR',
+      payload.message ?? API_ERROR_MESSAGE
+    )
+  }
+
+  return payload.content ?? ''
 }
 
 /**
@@ -66,26 +106,31 @@ function getBackoffDelay(attempt: number, baseDelay: number): number {
 }
 
 /**
- * Create API error from OpenAI error
+ * Convert a thrown error into an ApiError
  */
 function createApiError(error: unknown): ApiError {
-  if (error instanceof OpenAI.APIError) {
+  if (error instanceof ProxyHttpError) {
     const isRateLimit = error.status === 429
-    const isServerError = error.status && error.status >= 500
+    const isMissingKey = error.code === 'missing_api_key'
+    const isServerError = error.status >= 500 && !isMissingKey
 
     return {
-      code: error.code || 'API_ERROR',
+      code: error.code,
       message: isRateLimit
         ? RATE_LIMIT_ERROR_MESSAGE
-        : error.message || API_ERROR_MESSAGE,
+        : isMissingKey
+          ? MISSING_API_KEY_MESSAGE
+          : error.message || API_ERROR_MESSAGE,
       status: error.status,
-      details: { type: error.type },
       retryable: isRateLimit || isServerError,
     }
   }
 
   if (error instanceof Error) {
-    const isNetworkError = error.message.includes('fetch') || error.message.includes('network')
+    const isNetworkError =
+      error instanceof TypeError ||
+      error.message.includes('fetch') ||
+      error.message.includes('network')
 
     return {
       code: 'NETWORK_ERROR',
@@ -127,6 +172,11 @@ async function makeRequestWithRetry<T>(
       const result = await Promise.race([requestFn(), timeoutPromise])
       return result
     } catch (error) {
+      // Let cancellations propagate untouched so callers can ignore them
+      if (isAbortError(error)) {
+        throw error
+      }
+
       lastError = createApiError(error)
 
       // Don't retry if not retryable or last attempt
@@ -137,6 +187,10 @@ async function makeRequestWithRetry<T>(
       // Calculate backoff delay
       const delay = getBackoffDelay(attempt, CONFIG.retryDelay)
       await sleep(delay)
+
+      if (options.signal?.aborted) {
+        throw new DOMException('The request was aborted.', 'AbortError')
+      }
     }
   }
 
@@ -182,21 +236,9 @@ export async function analyzeText(
     throw new Error('Text cannot be empty')
   }
 
-  const client = getOpenAIClient()
-
   return makeRequestWithRetry(async () => {
-    const completion = await client.chat.completions.create({
-      model: CONFIG.model,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPTS[mode] },
-        { role: 'user', content: getAnalysisPrompt(text, mode) },
-      ],
-      max_tokens: CONFIG.maxTokens,
-      temperature: CONFIG.temperature,
-      response_format: { type: 'json_object' },
-    })
-
-    const content = completion.choices[0]?.message?.content || '{}'
+    const content =
+      (await callProxy('analysis', text, mode, options?.signal)) || '{}'
 
     // Parse the response with fallback
     const result = parseJsonResponse<Partial<AnalysisResult>>(content, {})
@@ -246,21 +288,10 @@ export async function getSuggestions(
     return []
   }
 
-  const client = getOpenAIClient()
-
   return makeRequestWithRetry(async () => {
-    const completion = await client.chat.completions.create({
-      model: CONFIG.model,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPTS[mode] },
-        { role: 'user', content: getSuggestionsPrompt(text, mode) },
-      ],
-      max_tokens: CONFIG.maxTokens,
-      temperature: CONFIG.temperature,
-      response_format: { type: 'json_object' },
-    })
-
-    const content = completion.choices[0]?.message?.content || '{"suggestions":[]}'
+    const content =
+      (await callProxy('suggestions', text, mode, options?.signal)) ||
+      '{"suggestions":[]}'
     const response = parseJsonResponse<{ suggestions?: Partial<WritingSuggestion>[] }>(
       content,
       { suggestions: [] }
@@ -280,13 +311,4 @@ export async function getSuggestions(
       explanation: s.explanation,
     }))
   }, options)
-}
-
-/**
- * Check if OpenAI API key is configured in environment variables
- *
- * @returns True if VITE_OPENAI_API_KEY is set, false otherwise
- */
-export function isApiKeyConfigured(): boolean {
-  return !!import.meta.env.VITE_OPENAI_API_KEY
 }
